@@ -2,15 +2,16 @@
 
 **AI Engineer** · Machine Learning & Deep Learning
 
-<a href="https://arxiv.org/abs/1706.03762"><img align="right" width="41%" src="./assets/self-attention.gif" alt="Animated transformer diagram. Three attention heads weight token pairs in parallel, then their outputs merge into a projected token vector."></a>
+<img align="right" width="42%" src="./assets/portrait-cnn.gif" alt="Uplakshay’s portrait becomes pixels. A CNN scans the padded image, learns to remove noise, and passes features through the network before the portrait returns.">
 
-### Tech stack
+### Tech stack &amp; tools
 
-**Languages**　<img align="middle" height="37" src="./assets/languages.png" alt="Python, C++, SQL">
-
-**Modeling**　<img align="middle" height="37" src="./assets/modeling.png" alt="PyTorch, NumPy, Jupyter">
-
-**Tools**　<img align="middle" height="37" src="./assets/tools.png" alt="Git, GitHub, Linux">
+<ul>
+<li><p><strong>Languages</strong> &nbsp; <img src="./assets/icons/python.svg" width="32" height="32" align="middle" alt="Python" title="Python"> &nbsp; <img src="./assets/icons/cplusplus.svg" width="32" height="32" align="middle" alt="C++" title="C++"></p></li>
+<li><p><strong>Machine learning</strong> &nbsp; <img src="./assets/icons/pytorch.svg" width="32" height="32" align="middle" alt="PyTorch" title="PyTorch"> &nbsp; <img src="./assets/icons/scikitlearn.svg" width="32" height="32" align="middle" alt="scikit-learn" title="scikit-learn"> &nbsp; <img src="./assets/icons/numpy.svg" width="32" height="32" align="middle" alt="NumPy" title="NumPy"></p></li>
+<li><p><strong>Data</strong> &nbsp; <img src="./assets/icons/pandas.svg" width="32" height="32" align="middle" alt="pandas" title="pandas"> &nbsp; <img src="./assets/icons/postgresql.svg" width="32" height="32" align="middle" alt="PostgreSQL" title="PostgreSQL"> &nbsp; <img src="./assets/icons/mysql.svg" width="32" height="32" align="middle" alt="MySQL" title="MySQL"></p></li>
+<li><p><strong>Tools</strong> &nbsp; <img src="./assets/icons/jupyter.svg" width="32" height="32" align="middle" alt="Jupyter" title="Jupyter"> &nbsp; <img src="./assets/icons/git.svg" width="32" height="32" align="middle" alt="Git" title="Git"> &nbsp; <img src="./assets/icons/linux.svg" width="32" height="32" align="middle" alt="Linux" title="Linux"></p></li>
+</ul>
 
 **Focus**　Generative AI · RAG · Agentic AI
 
