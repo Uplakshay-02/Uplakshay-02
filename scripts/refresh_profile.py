@@ -117,8 +117,18 @@ def repository_stats():
     return len(repos), sum(r["stargazers_count"] for r in repos), *counts, languages
 
 
-BG, LINE, INK, MUTED, VIOLET = "#13141e", "#343445", "#f4f1fa", "#b5b3c5", "#c4a9ff"
-PALETTE = ["#b395f7", "#79cbc5", "#edb686", "#849fe6", "#aaadbb"]
+# Embedded SVG images inherit the embedding page's preferred color scheme.
+CARD_STYLE = """
+<style>
+  :root { --ink:#191825; --muted:#48465a; --accent:#622bb8; --rule:#c7c2d3; --track:#b9b1c8 }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink:#faf9ff; --muted:#d5d4df; --accent:#cbaaff; --rule:#504959; --track:#645971 }
+  }
+  text { font-family:'Segoe UI', Ubuntu, sans-serif; font-variant-numeric:tabular-nums }
+</style>
+"""
+INK, MUTED, VIOLET, LINE = "var(--ink)", "var(--muted)", "var(--accent)", "var(--rule)"
+PALETTE = ["#9e74f5", "#25b7ab", "#ef9a58", "#6095e8", "#9198a2"]
 
 
 def text(x, y, value, size=16, color=INK, weight=400, anchor="start"):
@@ -134,7 +144,7 @@ def card(title, description, height, parts):
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="860" height="{height}" '
             f'viewBox="0 0 860 {height}" role="img" aria-labelledby="t d">'
             f'<title id="t">{escape(title)}</title><desc id="d">{escape(description)}</desc>'
-            + '<g font-family="DejaVu Sans,Arial,sans-serif">' + "".join(parts) + '</g></svg>\n')
+            + CARD_STYLE + "".join(parts) + '</svg>\n')
 
 
 def date_range(start, end):
@@ -160,18 +170,18 @@ def streak_card(counts, today):
             record_end = day
     record = date_range(record_end - (longest - 1) * DAY, record_end) if record_end else "—"
     active = date_range(current_end - (current - 1) * DAY, current_end) if current else "—"
-    parts = [rect(0, 0, 860, 151, BG, 15), rect(285, 28, 1, 95, LINE), rect(574, 28, 1, 95, LINE)]
+    parts = [rect(0, 0, 860, 1, LINE), rect(285, 30, 1, 88, LINE), rect(574, 30, 1, 88, LINE)]
     # A perimeter of calendar ticks shows seven-day cycles around the current streak.
     for i in range(28):
-        color = VIOLET if current and i < min(28, current) else "#51475f"
+        color = VIOLET if current and i < min(28, current) else "var(--track)"
         parts.append(f'<path d="M430 12v5" transform="rotate({360*i/28:.3f} 430 48)" stroke="{color}" stroke-width="2.4" stroke-linecap="round"/>')
     parts.extend([text(430, 61, str(current), 33, INK, 700, "middle"),
                   text(430, 108, "Current streak", 18, VIOLET, 700, "middle"),
                   text(430, 132, active, 14, MUTED, anchor="middle")])
     for x, value, label, period in [(143, total, "Total contributions", f"Since {min(counts):%b %Y}"),
                                     (717, longest, "Longest streak", record)]:
-        parts.extend([text(x, 68, f"{value:,}", 34, INK, 600, "middle"),
-                      text(x, 99, label, 17, MUTED, 600, "middle"),
+        parts.extend([text(x, 68, f"{value:,}", 34, VIOLET, 700, "middle"),
+                      text(x, 99, label, 17, INK, 400, "middle"),
                       text(x, 125, period, 14, MUTED, anchor="middle")])
     return card("Contribution streaks", f"{total} contributions; current streak {current} days; longest streak {longest} days.", 151, parts)
 
@@ -183,10 +193,10 @@ def repos_card(stats):
     other = total - sum(value for _, value in entries)
     if other:
         entries.append(("Other", other))
-    height = 189
-    parts = [rect(0, 0, 385, height, BG, 15), rect(395, 0, 465, height, BG, 15),
-             text(22, 33, "Repository stats", 20, VIOLET, 600),
-             text(417, 33, "Most-used languages", 20, VIOLET, 600)]
+    height = 177
+    parts = [rect(387, 16, 1, 150, LINE),
+             text(22, 33, "Repository stats", 19, VIOLET, 600),
+             text(417, 33, "Most-used languages", 19, VIOLET, 600)]
     metrics = [
         ("M4 3h13v14H4z M7 3v14 M9 7h5", "Public repos", repos),
         ("M10 2l2.5 5 5.5.8-4 3.9.9 5.6-4.9-2.6-5 2.6 1-5.6-4-3.9 5.5-.8z", "Stars earned", stars),
@@ -194,8 +204,8 @@ def repos_card(stats):
         ("M10 2a8 8 0 1 0 .01 0 M10 6v5 M10 13v1", "Issues opened", issues)]
     for i, (path, label, value) in enumerate(metrics):
         y = 66 + 32*i
-        parts.extend([f'<path d="{path}" transform="translate(22 {y-14}) scale(.82)" stroke="#aba0c9" fill="none" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>',
-                      text(53, y, label, 16, MUTED), text(360, y, f"{value:,}", 18, INK, 600, "end")])
+        parts.extend([f'<path d="{path}" transform="translate(22 {y-14}) scale(.82)" stroke="{VIOLET}" fill="none" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>',
+                      text(53, y, label, 16, INK, 600), text(360, y, f"{value:,}", 18, INK, 600, "end")])
     x = 417
     for i, (name, value) in enumerate(entries):
         width = 419 * value / total
