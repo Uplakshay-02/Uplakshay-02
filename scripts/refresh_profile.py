@@ -117,8 +117,8 @@ def repository_stats():
     return len(repos), sum(r["stargazers_count"] for r in repos), *counts, languages
 
 
-BG, LINE, INK, MUTED, VIOLET = "#11121b", "#383744", "#f4f1fa", "#bebacb", "#c2a6ff"
-PALETTE = ["#b395f7", "#72c7c6", "#edb686", "#839de0", "#b5b6c7"]
+BG, LINE, INK, MUTED, VIOLET = "#13141e", "#343445", "#f4f1fa", "#b5b3c5", "#c4a9ff"
+PALETTE = ["#b395f7", "#79cbc5", "#edb686", "#849fe6", "#aaadbb"]
 
 
 def text(x, y, value, size=16, color=INK, weight=400, anchor="start"):
@@ -130,57 +130,86 @@ def rect(x, y, w, h, fill, radius=0):
     return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{radius}" fill="{fill}"/>'
 
 
-def card(title, desc, height, parts):
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="900" height="{height}" viewBox="0 0 900 {height}" role="img" aria-labelledby="t d">'
-            f'<title id="t">{escape(title)}</title><desc id="d">{escape(desc)}</desc>'
-            + rect(0, 0, 900, height, BG, 15)
+def card(title, description, height, parts):
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="860" height="{height}" '
+            f'viewBox="0 0 860 {height}" role="img" aria-labelledby="t d">'
+            f'<title id="t">{escape(title)}</title><desc id="d">{escape(description)}</desc>'
             + '<g font-family="DejaVu Sans,Arial,sans-serif">' + "".join(parts) + '</g></svg>\n')
+
+
+def date_range(start, end):
+    if start == end:
+        return f"{end:%d %b %Y}"
+    if start.year != end.year:
+        return f"{start:%d %b %Y} – {end:%d %b %Y}"
+    if start.month != end.month:
+        return f"{start:%d %b} – {end:%d %b %Y}"
+    return f"{start:%d}–{end:%d %b %Y}"
 
 
 def streak_card(counts, today):
     current, longest = streak_lengths(counts, today)
     total = sum(counts.values())
-    parts = [text(26, 32, "Contribution history", 20, INK, 600),
-             text(874, 31, f"Public calendar  ·  {today:%d %b %Y}", 14, MUTED, anchor="end")]
-    for x, label, value in [(26, "Total contributions", total), (276, "Current streak", current),
-                            (516, "Longest streak", longest)]:
-        suffix = "" if x == 26 else (" day" if value == 1 else " days")
-        parts.extend([text(x, 86, f"{value:,}{suffix}", 31, VIOLET, 600), text(x, 110, label, 16, MUTED)])
-    parts.extend([rect(26, 132, 848, 1, LINE), text(26, 166, "Last 8 weeks", 15, MUTED)])
-    recent = [counts.get(today - DAY * offset, 0) for offset in reversed(range(56))]
-    peak = max(max(recent), 1)
-    for i, count in enumerate(recent):
-        height = 4 + round(23 * (count / peak) ** .5)
-        parts.append(rect(175 + i * 12.5, 169 - height, 8.5, height, VIOLET if count else LINE, 2))
-    return card("Contribution history", f"{total} contributions, current streak {current} days, longest streak {longest} days.", 189, parts)
+    current_end = today if counts[today] else today - DAY
+    # On tied records show the most recent run that reached the record length.
+    run = 0
+    record_end = None
+    for day in sorted(counts):
+        run = run + 1 if counts[day] else 0
+        if longest and run == longest:
+            record_end = day
+    record = date_range(record_end - (longest - 1) * DAY, record_end) if record_end else "—"
+    active = date_range(current_end - (current - 1) * DAY, current_end) if current else "—"
+    parts = [rect(0, 0, 860, 151, BG, 15), rect(285, 28, 1, 95, LINE), rect(574, 28, 1, 95, LINE)]
+    # A perimeter of calendar ticks shows seven-day cycles around the current streak.
+    for i in range(28):
+        color = VIOLET if current and i < min(28, current) else "#51475f"
+        parts.append(f'<path d="M430 12v5" transform="rotate({360*i/28:.3f} 430 48)" stroke="{color}" stroke-width="2.4" stroke-linecap="round"/>')
+    parts.extend([text(430, 61, str(current), 33, INK, 700, "middle"),
+                  text(430, 108, "Current streak", 18, VIOLET, 700, "middle"),
+                  text(430, 132, active, 14, MUTED, anchor="middle")])
+    for x, value, label, period in [(143, total, "Total contributions", f"Since {min(counts):%b %Y}"),
+                                    (717, longest, "Longest streak", record)]:
+        parts.extend([text(x, 68, f"{value:,}", 34, INK, 600, "middle"),
+                      text(x, 99, label, 17, MUTED, 600, "middle"),
+                      text(x, 125, period, 14, MUTED, anchor="middle")])
+    return card("Contribution streaks", f"{total} contributions; current streak {current} days; longest streak {longest} days.", 151, parts)
 
 
 def repos_card(stats):
     repos, stars, prs, issues, langs = stats
-    parts = [text(26, 32, "Public repositories", 20, INK, 600)]
-    for x, label, value in [(26, "Owned, non-fork", repos), (236, "Stars received", stars),
-                            (447, "PRs authored", prs), (657, "Issues authored", issues)]:
-        parts.extend([text(x, 79, f"{value:,}", 29, INK, 600), text(x, 103, label, 15, MUTED)])
-    parts.extend([rect(26, 125, 848, 1, LINE), text(26, 155, "Languages by source bytes", 16, MUTED)])
     entries = langs.most_common(4)
     total = sum(langs.values())
     other = total - sum(value for _, value in entries)
     if other:
         entries.append(("Other", other))
-    if not entries:
-        parts.append(text(26, 187, "No language data reported yet.", 16, MUTED))
-    x = 26
+    height = 189
+    parts = [rect(0, 0, 385, height, BG, 15), rect(395, 0, 465, height, BG, 15),
+             text(22, 33, "Repository stats", 20, VIOLET, 600),
+             text(417, 33, "Most-used languages", 20, VIOLET, 600)]
+    metrics = [
+        ("M4 3h13v14H4z M7 3v14 M9 7h5", "Public repos", repos),
+        ("M10 2l2.5 5 5.5.8-4 3.9.9 5.6-4.9-2.6-5 2.6 1-5.6-4-3.9 5.5-.8z", "Stars earned", stars),
+        ("M5 5v11 M12 4c3.5 0 4 2 4 5v6 M14 2l-2 2 2 2 M3 16a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M14 16a2 2 0 1 0 4 0a2 2 0 1 0-4 0", "Pull requests", prs),
+        ("M10 2a8 8 0 1 0 .01 0 M10 6v5 M10 13v1", "Issues opened", issues)]
+    for i, (path, label, value) in enumerate(metrics):
+        y = 66 + 32*i
+        parts.extend([f'<path d="{path}" transform="translate(22 {y-14}) scale(.82)" stroke="#aba0c9" fill="none" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>',
+                      text(53, y, label, 16, MUTED), text(360, y, f"{value:,}", 18, INK, 600, "end")])
+    x = 417
     for i, (name, value) in enumerate(entries):
-        width = 848 * value / total
-        parts.append(rect(round(x, 2), 171, round(width, 2), 8, PALETTE[i]))
+        width = 419 * value / total
+        parts.append(rect(round(x, 3), 54, round(width, 3), 7, PALETTE[i]))
         x += width
-        # Separate legend rows leave room for long GitHub language names.
-        col, row = i % 3, i // 3
-        left, y = 26 + 289 * col, 205 + row * 26
-        parts.extend([rect(left, y-10, 9, 9, PALETTE[i], 2),
-                      text(left+17, y, f"{name}  {value/total:.1%}", 15)])
-    desc = f"{repos} public non-fork repositories, {stars} stars, {prs} public pull requests and {issues} public issues authored."
-    return card("Repository statistics and languages", desc, 249 if len(entries) > 3 else 224, parts)
+        lx = 417 + (i % 2) * 218
+        y = 96 + (i // 2) * 32
+        # Give long language names their own tooltip while keeping the two columns compact.
+        display = name if len(name) <= 12 else name[:11] + "…"
+        parts.extend([f'<g><title>{escape(name)}</title>', rect(lx, y-10, 8, 8, PALETTE[i], 4),
+                      text(lx+16, y, display, 15), text(lx+195, y, f"{value/total:.1%}", 14, MUTED, anchor="end"), '</g>'])
+    if not entries:
+        parts.append(text(417, 96, "No language data yet", 16, MUTED))
+    return card("Repository statistics and languages", "Public, owned non-fork repositories. Languages measured by source bytes.", height, parts)
 
 
 def main():
