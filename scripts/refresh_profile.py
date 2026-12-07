@@ -1,0 +1,198 @@
+"""Render profile cards from GitHub's public contribution calendar and REST API."""
+from collections import Counter
+from datetime import date, datetime, timedelta
+from html import escape
+from html.parser import HTMLParser
+import json
+import os
+from pathlib import Path
+import re
+import time
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+from zoneinfo import ZoneInfo
+
+USER = "Uplakshay-02"
+API = "https://api.github.com/"
+ASSETS = Path(__file__).resolve().parents[1] / "assets"
+DAY = timedelta(days=1)
+
+
+def fetch(url, headers):
+    for attempt in range(3):
+        try:
+            with urlopen(Request(url, headers=headers), timeout=30) as response:
+                return response.read()
+        except HTTPError as error:
+            if attempt == 2 or (error.code < 500 and error.code != 429):
+                raise
+        except (TimeoutError, URLError):
+            if attempt == 2:
+                raise
+        time.sleep(2 ** attempt)
+
+
+def api(route, **params):
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "profile-activity"}
+    if token := os.environ.get("GITHUB_TOKEN"):
+        headers["Authorization"] = "Bearer " + token
+    return json.loads(fetch(API + route + "?" + urlencode(params), headers))
+
+
+class Calendar(HTMLParser):
+    """Join each dated calendar cell to its accessible count via the tooltip ID."""
+    def __init__(self):
+        super().__init__()
+        self.days = {}
+        self.counts = {}
+        self.tooltip = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "td" and "data-date" in attrs:
+            self.days[attrs["id"]] = date.fromisoformat(attrs["data-date"])
+        if tag == "tool-tip":
+            self.tooltip = attrs.get("for")
+            self.fragments = []
+
+    def handle_data(self, data):
+        if self.tooltip:
+            self.fragments.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "tool-tip" and self.tooltip:
+            match = re.match(r"(No|[\d,]+) contributions?\b", "".join(self.fragments).strip())
+            if match:
+                self.counts[self.tooltip] = int(match[1].replace(",", "")) if match[1] != "No" else 0
+            self.tooltip = None
+
+
+def contributions(first, today):
+    counts = {}
+    for year in range(first.year, today.year + 1):
+        start = max(first, date(year, 1, 1))
+        end = min(today, date(year, 12, 31))
+        url = f"https://github.com/users/{USER}/contributions?from={start}&to={end}"
+        parser = Calendar()
+        parser.feed(fetch(url, {"Accept-Language": "en", "User-Agent": "profile-activity"}).decode())
+        counts.update({day: parser.counts[key] for key, day in parser.days.items() if start <= day <= end})
+    if len(counts) != (today - first).days + 1:
+        raise ValueError("Incomplete contribution calendar. Keeping the previous cards.")
+    return counts
+
+
+def streak_lengths(counts, today):
+    run = longest = 0
+    for day in sorted(counts):
+        run = run + 1 if counts[day] else 0
+        longest = max(longest, run)
+    # Keep yesterday's streak alive until today has ended.
+    day = today if counts[today] else today - DAY
+    current = 0
+    while counts.get(day, 0):
+        current += 1
+        day -= DAY
+    return current, longest
+
+
+def repository_stats():
+    repos = []
+    page = 1
+    while True:
+        batch = api(f"users/{USER}/repos", type="owner", per_page=100, page=page)
+        repos.extend(r for r in batch if not r["fork"] and not r["private"])
+        if len(batch) < 100:
+            break
+        page += 1
+    languages = Counter()
+    for repo in repos:
+        languages.update(api(f"repos/{repo['full_name']}/languages"))
+    counts = []
+    for kind in ("pr", "issue"):
+        results = api("search/issues", q=f"author:{USER} type:{kind} is:public", per_page=1)
+        if results.get("incomplete_results"):
+            raise ValueError("Incomplete GitHub search result")
+        counts.append(results["total_count"])
+    return len(repos), sum(r["stargazers_count"] for r in repos), *counts, languages
+
+
+BG, LINE, INK, MUTED, VIOLET = "#11121b", "#383744", "#f4f1fa", "#bebacb", "#c2a6ff"
+PALETTE = ["#b395f7", "#72c7c6", "#edb686", "#839de0", "#b5b6c7"]
+
+
+def text(x, y, value, size=16, color=INK, weight=400, anchor="start"):
+    return (f'<text x="{x}" y="{y}" fill="{color}" font-size="{size}" font-weight="{weight}" '
+            f'text-anchor="{anchor}">{escape(str(value))}</text>')
+
+
+def rect(x, y, w, h, fill, radius=0):
+    return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{radius}" fill="{fill}"/>'
+
+
+def card(title, desc, height, parts):
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="900" height="{height}" viewBox="0 0 900 {height}" role="img" aria-labelledby="t d">'
+            f'<title id="t">{escape(title)}</title><desc id="d">{escape(desc)}</desc>'
+            + rect(0, 0, 900, height, BG, 15)
+            + '<g font-family="DejaVu Sans,Arial,sans-serif">' + "".join(parts) + '</g></svg>\n')
+
+
+def streak_card(counts, today):
+    current, longest = streak_lengths(counts, today)
+    total = sum(counts.values())
+    parts = [text(26, 32, "Contribution history", 20, INK, 600),
+             text(874, 31, f"Public calendar  ·  {today:%d %b %Y}", 14, MUTED, anchor="end")]
+    for x, label, value in [(26, "Total contributions", total), (276, "Current streak", current),
+                            (516, "Longest streak", longest)]:
+        suffix = "" if x == 26 else (" day" if value == 1 else " days")
+        parts.extend([text(x, 86, f"{value:,}{suffix}", 31, VIOLET, 600), text(x, 110, label, 16, MUTED)])
+    parts.extend([rect(26, 132, 848, 1, LINE), text(26, 166, "Last 8 weeks", 15, MUTED)])
+    recent = [counts.get(today - DAY * offset, 0) for offset in reversed(range(56))]
+    peak = max(max(recent), 1)
+    for i, count in enumerate(recent):
+        height = 4 + round(23 * (count / peak) ** .5)
+        parts.append(rect(175 + i * 12.5, 169 - height, 8.5, height, VIOLET if count else LINE, 2))
+    return card("Contribution history", f"{total} contributions, current streak {current} days, longest streak {longest} days.", 189, parts)
+
+
+def repos_card(stats):
+    repos, stars, prs, issues, langs = stats
+    parts = [text(26, 32, "Public repositories", 20, INK, 600)]
+    for x, label, value in [(26, "Owned, non-fork", repos), (236, "Stars received", stars),
+                            (447, "PRs authored", prs), (657, "Issues authored", issues)]:
+        parts.extend([text(x, 79, f"{value:,}", 29, INK, 600), text(x, 103, label, 15, MUTED)])
+    parts.extend([rect(26, 125, 848, 1, LINE), text(26, 155, "Languages by source bytes", 16, MUTED)])
+    entries = langs.most_common(4)
+    total = sum(langs.values())
+    other = total - sum(value for _, value in entries)
+    if other:
+        entries.append(("Other", other))
+    if not entries:
+        parts.append(text(26, 187, "No language data reported yet.", 16, MUTED))
+    x = 26
+    for i, (name, value) in enumerate(entries):
+        width = 848 * value / total
+        parts.append(rect(round(x, 2), 171, round(width, 2), 8, PALETTE[i]))
+        x += width
+        # Separate legend rows leave room for long GitHub language names.
+        col, row = i % 3, i // 3
+        left, y = 26 + 289 * col, 205 + row * 26
+        parts.extend([rect(left, y-10, 9, 9, PALETTE[i], 2),
+                      text(left+17, y, f"{name}  {value/total:.1%}", 15)])
+    desc = f"{repos} public non-fork repositories, {stars} stars, {prs} public pull requests and {issues} public issues authored."
+    return card("Repository statistics and languages", desc, 249 if len(entries) > 3 else 224, parts)
+
+
+def main():
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    first = date.fromisoformat(api(f"users/{USER}")["created_at"][:10])
+    counts = contributions(first, today)
+    streaks = streak_card(counts, today)
+    repos = repos_card(repository_stats())
+    for name, svg in [("streaks", streaks), ("repositories", repos)]:
+        (ASSETS / f"{name}.svg").write_text(svg, encoding="utf-8")
+    print(f"Verified {len(counts)} calendar days through {today}, {sum(counts.values())} contributions.")
+
+
+if __name__ == "__main__":
+    main()
