@@ -2,7 +2,7 @@
 
 **AI Engineer** · Machine Learning & Deep Learning
 
-<img align="right" width="42%" src="./assets/portrait-cnn.gif" alt="Uplakshay’s portrait becomes pixels. A CNN scans the padded image, learns to remove noise, and passes features through the network before the portrait returns.">
+<img align="right" width="42%" src="./assets/cnn-hidden-layers.gif" alt="A noisy portrait becomes pixels. Connections build across two convolutional hidden layers, activations move forward, and training sends errors backward. The loop ends with the measured change in pixel error.">
 
 ### Tech stack &amp; tools
 
