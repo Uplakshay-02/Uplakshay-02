@@ -1,6 +1,6 @@
 # Hi, I’m Uplakshay 👋
 
-**AI Engineer** · Machine Learning & Deep Learning
+Curiosity over comfort . **Progress over perfection** ⚔️
 
 <img align="right" width="42%" src="./assets/cnn-hidden-layers.gif" alt="A noisy portrait becomes pixels. Connections build across two convolutional hidden layers, activations move forward, and training sends errors backward. The loop ends with the measured change in pixel error.">
 
